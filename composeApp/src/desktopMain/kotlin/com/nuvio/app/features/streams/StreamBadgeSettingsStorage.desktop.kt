@@ -19,6 +19,7 @@ internal actual object StreamBadgeSettingsStorage {
     private const val playerBadgeSourceKey = "player_badge_source"
     private const val streamBadgePlacementKey = "stream_badge_placement"
     private const val streamListSortOrderKey = "stream_list_sort_order"
+    private const val streamListSortLanguageKey = "stream_list_sort_language"
     private const val streamListCachedFirstKey = "stream_list_cached_first"
     private const val streamListTwoColumnsKey = "stream_list_two_columns"
     private const val streamPickerModalSizeKey = "stream_picker_modal_size"
@@ -43,6 +44,11 @@ internal actual object StreamBadgeSettingsStorage {
     actual fun saveStreamBadgePlacement(placement: String) = saveString(streamBadgePlacementKey, placement)
     actual fun loadStreamListSortOrder(): String? = loadString(streamListSortOrderKey)
     actual fun saveStreamListSortOrder(order: String) = saveString(streamListSortOrderKey, order)
+    actual fun loadStreamListSortLanguage(): String? = loadString(streamListSortLanguageKey)
+    actual fun saveStreamListSortLanguage(languageCode: String?) {
+        if (languageCode == null) store.remove(ProfileScopedKey.of(streamListSortLanguageKey))
+        else saveString(streamListSortLanguageKey, languageCode)
+    }
     actual fun loadStreamListCachedFirst(): Boolean? = loadBoolean(streamListCachedFirstKey)
     actual fun saveStreamListCachedFirst(enabled: Boolean) = saveBoolean(streamListCachedFirstKey, enabled)
     actual fun loadStreamListTwoColumns(): Boolean? = loadBoolean(streamListTwoColumnsKey)

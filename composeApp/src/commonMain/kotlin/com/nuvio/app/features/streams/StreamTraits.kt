@@ -28,6 +28,7 @@ data class StreamTraits(
     val audioChannels: List<DebridStreamAudioChannel>,
     val encode: DebridStreamEncode,
     val languages: List<DebridStreamLanguage>,
+    val subtitleLanguages: List<DebridStreamLanguage> = emptyList(),
     val releaseGroup: String,
     val size: Long?,
     /** Playback length in seconds when the addon supplied one — see [StreamTraitDetector.durationSeconds]. */
@@ -162,6 +163,8 @@ object StreamTraitDetector {
         // mid-name where the trailing-token parse cannot see them.
         val tier = StreamReleaseGroups.tierOf(group) ?: StreamReleaseGroups.bestTierInText(searchText)
         val packEvidence = detectSeasonPack(stream)
+        val languageText = languageSearchText(stream)
+        val detectedSubtitleLanguages = detectSubtitleLanguages(languageText)
         return StreamTraits(
             resolution = streamResolution(parsed?.resolution, parsed?.quality, searchText),
             quality = streamQuality(parsed?.quality, searchText),
@@ -169,10 +172,11 @@ object StreamTraitDetector {
             audioTags = streamAudioTags(parsed?.audio.orEmpty(), searchText),
             audioChannels = streamAudioChannels(parsed?.channels.orEmpty(), searchText),
             encode = streamEncode(parsed?.codec, searchText),
-            languages = parsed?.languages.orEmpty().mapNotNull { languageFor(it) }.ifEmpty {
-                val languageText = languageSearchText(stream)
-                LANGUAGE_REGEXES.filter { (_, regex) -> regex.containsMatchIn(languageText) }.map { it.first }
-            },
+            languages = (
+                parsed?.languages.orEmpty().mapNotNull { languageFor(it) } +
+                    LANGUAGE_REGEXES.filter { (_, regex) -> regex.containsMatchIn(languageText) }.map { it.first }
+                ).filter { it != DebridStreamLanguage.UNKNOWN }.distinct(),
+            subtitleLanguages = detectedSubtitleLanguages,
             releaseGroup = group,
             size = streamSize(stream),
             durationSeconds = durationSeconds(parsed?.duration),
@@ -768,6 +772,21 @@ object StreamTraitDetector {
         }
     }
 
+    private val SUBTITLE_SEGMENT_REGEX = Regex(
+        "(?:^|[^a-z0-9])sub(?:title)?s?\\s*(?:[(\\[:]\\s*([^)\\]\\n]+)|([a-z0-9-]+))",
+    )
+
+    private fun detectSubtitleLanguages(languageText: String): List<DebridStreamLanguage> {
+        val segments = SUBTITLE_SEGMENT_REGEX.findAll(languageText)
+            .mapNotNull { match -> match.groupValues[1].ifBlank { match.groupValues[2] }.takeIf { it.isNotBlank() } }
+            .joinToString(" ")
+        if (segments.isBlank()) return emptyList()
+        return LANGUAGE_REGEXES
+            .filter { (lang, regex) -> lang != DebridStreamLanguage.UNKNOWN && regex.containsMatchIn(segments) }
+            .map { it.first }
+            .distinct()
+    }
+
     private fun languageFor(value: String): DebridStreamLanguage? {
         val normalized = value.trim().lowercase()
         return DebridStreamLanguage.entries.firstOrNull {
@@ -780,7 +799,8 @@ object StreamTraitDetector {
     // Words release names use for each language besides its code. Short words common in titles
     // ("por", "chi", "fra") are left out so a title is not read as a language. Upstream 6eb35df05.
     private val LANGUAGE_ALIASES = mapOf(
-        DebridStreamLanguage.EN to listOf("eng", "english"),
+        DebridStreamLanguage.EN to listOf("eng", "english", "enus", "en-us", "en-gb", "engb"),
+        DebridStreamLanguage.AR to listOf("ara", "arabic", "العربية", "arsa", "ar-sa", "ar_sa", "ar-eg", "ar-ae"),
         DebridStreamLanguage.HI to listOf("hin", "hindi"),
         DebridStreamLanguage.IT to listOf("ita", "italian", "italiano"),
         DebridStreamLanguage.ES to listOf("spa", "esp", "spanish", "espanol", "castellano"),
@@ -1028,8 +1048,46 @@ object StreamTraitDetector {
             .distinctBy { it.pattern }
             .sortedByDescending { it.pattern.length }
         return streamTexts(stream).joinToString(" ") { text ->
-            titleRegexes.fold(text.lowercase()) { remaining, regex -> regex.replaceFirst(remaining, " ") }
+            val normalized = normalizeSmallCaps(text).lowercase()
+            titleRegexes.fold(normalized) { remaining, regex -> regex.replaceFirst(remaining, " ") }
         }
+    }
+
+    private fun normalizeSmallCaps(text: String): String {
+        val sb = StringBuilder(text.length)
+        for (ch in text) {
+            sb.append(
+                when (ch) {
+                    '\u1D00' -> 'a' // ᴀ
+                    '\u0299' -> 'b' // ʙ
+                    '\u1D04' -> 'c' // ᴄ
+                    '\u1D05' -> 'd' // ᴅ
+                    '\u1D07' -> 'e' // ᴇ
+                    '\uA730' -> 'f' // ꜰ
+                    '\u0262' -> 'g' // ɢ
+                    '\u029C' -> 'h' // ʜ
+                    '\u026A' -> 'i' // ɪ
+                    '\u1D0A' -> 'j' // ᴊ
+                    '\u1D0B' -> 'k' // ᴋ
+                    '\u029F' -> 'l' // ʟ
+                    '\u1D0D' -> 'm' // ᴍ
+                    '\u0274' -> 'n' // ɴ
+                    '\u1D0F' -> 'o' // ᴏ
+                    '\u1D18' -> 'p' // ᴘ
+                    '\uA7AF' -> 'q' // ꞯ
+                    '\u0280' -> 'r' // ʀ
+                    '\uA731' -> 's' // ꜱ
+                    '\u1D1B' -> 't' // ᴛ
+                    '\u1D1C' -> 'u' // ᴜ
+                    '\u1D20' -> 'v' // ᴠ
+                    '\u1D21' -> 'w' // ᴡ
+                    '\u028F' -> 'y' // ʏ
+                    '\u1D22' -> 'z' // ᴢ
+                    else -> ch
+                },
+            )
+        }
+        return sb.toString()
     }
 
     private fun titleRegex(title: String): Regex? {

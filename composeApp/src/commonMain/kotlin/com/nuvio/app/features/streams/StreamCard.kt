@@ -1,6 +1,7 @@
 package com.nuvio.app.features.streams
 
 import com.nuvio.app.core.ui.smoothBorder
+import com.nuvio.app.features.debrid.DebridStreamLanguage
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -172,7 +173,14 @@ internal fun StreamCard(
         if (offersRoute) SeasonPackIndicatorState(traits.packSizeBytes) else null
     }
     val badgeImages = stream.badges.filter { it.imageURL.isNotBlank() }
-    val hasBadges = badgeImages.isNotEmpty() || (showFileSizeBadges && stream.behaviorHints.videoSize != null)
+    val streamTraits = remember(stream) { StreamTraitDetector.detect(stream) }
+    val streamLanguages = remember(streamTraits) {
+        streamTraits.languages.filter { it != DebridStreamLanguage.UNKNOWN }
+    }
+    val streamSubtitleLanguages = remember(streamTraits) {
+        streamTraits.subtitleLanguages.filter { it != DebridStreamLanguage.UNKNOWN }.toSet()
+    }
+    val hasBadges = badgeImages.isNotEmpty() || streamLanguages.isNotEmpty() || streamSubtitleLanguages.isNotEmpty() || (showFileSizeBadges && stream.behaviorHints.videoSize != null)
     val glass = LocalStreamCardStyle.current == StreamCardStyle.Glass
     val cardInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val cardHovered by cardInteraction.collectIsHoveredAsState()
@@ -267,6 +275,8 @@ internal fun StreamCard(
             if (hasBadges && badgePlacement == StreamBadgePlacement.TOP) {
                 StreamCardBadgeRow(
                     badgeImages = badgeImages,
+                    streamLanguages = streamLanguages,
+                    streamSubtitleLanguages = streamSubtitleLanguages,
                     stream = stream,
                     showFileSizeBadges = showFileSizeBadges,
                 )
@@ -321,6 +331,8 @@ internal fun StreamCard(
                 Spacer(modifier = Modifier.height(5.dp))
                 StreamCardBadgeRow(
                     badgeImages = badgeImages,
+                    streamLanguages = streamLanguages,
+                    streamSubtitleLanguages = streamSubtitleLanguages,
                     stream = stream,
                     showFileSizeBadges = showFileSizeBadges,
                 )
@@ -475,15 +487,26 @@ private fun formatPackSize(bytes: Long): String {
 @Composable
 private fun StreamCardBadgeRow(
     badgeImages: List<StreamBadge>,
+    streamLanguages: List<DebridStreamLanguage>,
+    streamSubtitleLanguages: Set<DebridStreamLanguage>,
     stream: StreamItem,
     showFileSizeBadges: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val allLanguages = remember(streamLanguages, streamSubtitleLanguages) {
+        (streamSubtitleLanguages.toList() + streamLanguages).distinct()
+    }
     Row(
         modifier = modifier.horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        allLanguages.forEach { language ->
+            StreamLanguageBadge(
+                language = language,
+                isSubtitle = language in streamSubtitleLanguages,
+            )
+        }
         badgeImages.forEach { badge ->
             StreamBadgeImage(badge = badge)
         }

@@ -19,6 +19,8 @@ internal expect object StreamBadgeSettingsStorage {
     fun saveStreamBadgePlacement(placement: String)
     fun loadStreamListSortOrder(): String?
     fun saveStreamListSortOrder(order: String)
+    fun loadStreamListSortLanguage(): String?
+    fun saveStreamListSortLanguage(languageCode: String?)
     fun loadStreamListCachedFirst(): Boolean?
     fun saveStreamListCachedFirst(enabled: Boolean)
     fun loadStreamListTwoColumns(): Boolean?

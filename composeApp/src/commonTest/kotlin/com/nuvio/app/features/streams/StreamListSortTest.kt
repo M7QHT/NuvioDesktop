@@ -271,4 +271,20 @@ class StreamListSortTest {
         assertEquals(5, StreamListSortOrder.AUDIO.ordinal)
         assertEquals(StreamListSortOrder.entries.last(), StreamListSortOrder.LANGUAGE)
     }
+
+    @Test
+    fun `small caps embedded arabic subtitle is detected and sorted first`() {
+        val arabicSub = stream("A", "4K WebDL").copy(
+            description = "\uD83C\uDFF4 (?) · \uA731\u1D1C\u0299 (\u1D00\u0280\uA731\u1D00)",
+        )
+        val englishOnly = stream("A", "Movie.2024.2160p.ENG.WEB-DL-GRP")
+        val traits = StreamTraitDetector.detect(arabicSub)
+        assertEquals(listOf(com.nuvio.app.features.debrid.DebridStreamLanguage.AR), traits.subtitleLanguages)
+        val sorted = StreamListSort.apply(
+            groups = listOf(group("A", englishOnly, arabicSub)),
+            order = StreamListSortOrder.LANGUAGE,
+            preferredLanguages = listOf("ar"),
+        )
+        assertEquals(listOf(arabicSub, englishOnly), sorted.single().streams)
+    }
 }

@@ -16,8 +16,11 @@ internal fun findPackagedNativeRuntime(
     requiredFiles: List<String>,
 ): File? {
     if (platform != DesktopHostOs.WINDOWS) return null
-    val installDir = javaHome?.parentFile?.takeIf { it.isDirectory } ?: return null
-    return installDir.takeIf { dir -> requiredFiles.all { dir.resolve(it).isFile } }
+    val candidates = listOfNotNull(
+        javaHome?.parentFile?.takeIf { it.isDirectory },
+        System.getProperty("user.dir")?.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.isDirectory },
+    )
+    return candidates.firstOrNull { dir -> requiredFiles.all { dir.resolve(it).isFile } }
 }
 
 internal fun interface NativePlayerEventSink {
