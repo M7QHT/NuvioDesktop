@@ -129,7 +129,8 @@ internal object StreamListSort {
                 .then(byResolution)
                 .then(largestFirst)
             // Each language bucket is then ranked as Highest quality ranks the whole list.
-            StreamListSortOrder.LANGUAGE -> compareBy<SortKey> { languageRank(it.traits.value, preferredLanguages) }
+            StreamListSortOrder.LANGUAGE -> compareBy<SortKey> { subtitleLanguageRank(it.traits.value, preferredLanguages) }
+                .thenBy { languageRank(it.traits.value, preferredLanguages) }
                 .then(byResolution)
                 .then(bySource)
                 .then(largestFirst)
@@ -192,9 +193,15 @@ internal object StreamListSort {
      * next, then a Multi release (which usually carries it), then everything else. A release that
      * names no language is not assumed to be in any one: it sorts with the rest.
      */
-    internal fun languageRank(traits: StreamTraits, preferredLanguages: List<String>): Int {
+    private fun subtitleLanguageRank(traits: StreamTraits, preferredLanguages: List<String>): Int =
+        languageRankFor(traits.subtitleLanguages, preferredLanguages)
+
+    internal fun languageRank(traits: StreamTraits, preferredLanguages: List<String>): Int =
+        languageRankFor((traits.subtitleLanguages + traits.languages).distinct(), preferredLanguages)
+
+    private fun languageRankFor(languages: List<DebridStreamLanguage>, preferredLanguages: List<String>): Int {
         val preferred = preferredLanguages.map { it.trim().lowercase() }.filter { it.isNotEmpty() }
-        val named = traits.languages.map { it.code.lowercase() }
+        val named = languages.map { it.code.lowercase() }
         // Settings can hold a regional code ("pt-br", "es-419"); release names only say the language.
         val best = preferred.indexOfFirst { code ->
             code in named || code.substringBefore('-') in named ||
@@ -202,7 +209,7 @@ internal object StreamListSort {
         }
         return when {
             best >= 0 -> best
-            DebridStreamLanguage.MULTI in traits.languages -> preferred.size
+            DebridStreamLanguage.MULTI in languages -> preferred.size
             else -> preferred.size + 1
         }
     }

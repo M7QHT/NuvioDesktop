@@ -3,6 +3,9 @@ package com.nuvio.app.features.streams
 import com.nuvio.app.core.ui.requestFocusLogged
 import com.nuvio.app.core.ui.keyLayer
 import com.nuvio.app.core.ui.smoothBorder
+import com.nuvio.app.features.debrid.DebridStreamLanguage
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -371,18 +374,24 @@ fun StreamsScreen(
         StreamBadgeSettingsRepository.uiState
     }.collectAsStateWithLifecycle()
     val listSortOrder = streamBadgeSettings.listSortOrder
+    val listSortLanguage = streamBadgeSettings.listSortLanguage
     val listCachedFirst = streamBadgeSettings.listCachedFirst
     // Only the picker panel offers two columns; the full-screen layouts stay a single list.
     val twoColumns = isPanel && panelTwoColumnsFit && streamBadgeSettings.listTwoColumns
     // Applied last, over whichever list the chip selected, so it also re-orders the HTPC tab.
     // Settings > Playback's audio languages, read only for the Preferred language sort.
-    val listSortLanguages = remember(listSortOrder, parentMetaId, type, isEpisode) {
+    val listSortLanguages = remember(listSortOrder, listSortLanguage, parentMetaId, type, isEpisode) {
         if (listSortOrder == StreamListSortOrder.LANGUAGE) {
-            StreamScoreContexts.forPlayback(
+            val preferred = StreamScoreContexts.forPlayback(
                 isEpisode = isEpisode,
                 contentId = parentMetaId,
                 contentType = type,
             ).preferredLanguages
+            if (listSortLanguage != null) {
+                (listOf(listSortLanguage.code) + preferred).distinct()
+            } else {
+                preferred
+            }
         } else {
             emptyList()
         }
@@ -1932,6 +1941,7 @@ internal fun ProviderFilterRow(
  * Sort picker pinned at the end of the filter row. Highlighted while a non-default order is active,
  * since that order flattens the addon sections and the list would otherwise look unexplained.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StreamSortChip() {
     val settings by remember {
@@ -1939,14 +1949,20 @@ private fun StreamSortChip() {
         StreamBadgeSettingsRepository.uiState
     }.collectAsStateWithLifecycle()
     val order = settings.listSortOrder
+    val selectedLanguage = settings.listSortLanguage
     val cachedFirst = settings.listCachedFirst
     var expanded by remember { mutableStateOf(false) }
     val headerFocus = LocalStreamPickerHeaderFocus.current
     LaunchedEffect(headerFocus.openSortTick) {
         if (headerFocus.openSortTick > 0) expanded = true
     }
+    val orderLabel = when {
+        order == StreamListSortOrder.LANGUAGE && selectedLanguage != null -> selectedLanguage.code.uppercase()
+        order != StreamListSortOrder.DEFAULT -> order.label
+        else -> null
+    }
     val label = listOfNotNull(
-        order.takeIf { it != StreamListSortOrder.DEFAULT }?.label,
+        orderLabel,
         stringResource(Res.string.streams_sort_cached_first).takeIf { cachedFirst },
     ).joinToString(" · ")
     Box {
@@ -1955,6 +1971,11 @@ private fun StreamSortChip() {
             isSelected = label.isNotEmpty(),
             onClick = { expanded = true },
             focused = headerFocus.control == StreamPickerHeaderControl.Sort,
+            leadingIcon = if (order == StreamListSortOrder.LANGUAGE) {
+                { LanguageFlagIcon(language = selectedLanguage ?: DebridStreamLanguage.MULTI) }
+            } else {
+                null
+            },
         )
         DropdownMenu(
             expanded = expanded,
@@ -1964,13 +1985,69 @@ private fun StreamSortChip() {
             tonalElevation = 0.dp,
             shadowElevation = MaterialTheme.nuvio.elevation.overlay,
             border = BorderStroke(0.5.dp, LibraryNavMenuBorderColor),
-            modifier = Modifier.width(220.dp),
+            modifier = Modifier.width(248.dp),
         ) {
             com.nuvio.app.core.ui.KeyRouteLayer("sources menu") // the focus router leaves an open menu alone
             StreamListSortOrder.entries.forEach { option ->
-                LibraryMenuItem(label = option.label, selected = option == order) {
-                    StreamBadgeSettingsRepository.setListSortOrder(option)
-                    expanded = false
+                if (option == StreamListSortOrder.LANGUAGE) {
+                    LibraryMenuItem(
+                        label = "Sort by language",
+                        selected = option == order && selectedLanguage == null,
+                    ) {
+                        StreamBadgeSettingsRepository.setListSortLanguage(null)
+                        expanded = false
+                    }
+                    FlowRow(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        DebridStreamLanguage.entries
+                            .filter { it != DebridStreamLanguage.UNKNOWN }
+                            .forEach { lang ->
+                                val isLangSelected = order == StreamListSortOrder.LANGUAGE && selectedLanguage == lang
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (isLangSelected) {
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                                            } else {
+                                                Color.White.copy(alpha = 0.08f)
+                                            },
+                                        )
+                                        .border(
+                                            width = if (isLangSelected) 1.dp else 0.5.dp,
+                                            color = if (isLangSelected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                Color.White.copy(alpha = 0.16f)
+                                            },
+                                            shape = RoundedCornerShape(8.dp),
+                                        )
+                                        .clickable {
+                                            StreamBadgeSettingsRepository.setListSortLanguage(lang)
+                                            expanded = false
+                                        }
+                                        .padding(horizontal = 7.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    LanguageFlagIcon(language = lang)
+                                    Text(
+                                        text = if (lang == DebridStreamLanguage.MULTI) "MULTI" else lang.code.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        fontWeight = if (isLangSelected) FontWeight.Bold else FontWeight.Medium,
+                                    )
+                                }
+                            }
+                    }
+                } else {
+                    LibraryMenuItem(label = option.label, selected = option == order) {
+                        StreamBadgeSettingsRepository.setListSortOrder(option)
+                        expanded = false
+                    }
                 }
             }
             // A toggle, not an order: it stacks on whichever order is picked above, so the menu
@@ -1990,6 +2067,7 @@ private fun FilterChip(
     onClick: () -> Unit,
     /** The picker's keyboard highlight (see [LocalStreamPickerHeaderFocus]). */
     focused: Boolean = false,
+    leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -2050,16 +2128,22 @@ private fun FilterChip(
                 )
                 .padding(horizontal = 14.dp, vertical = 8.dp),
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = 14.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                    letterSpacing = 0.1.sp,
-                ),
-                color = contentColor,
-                maxLines = 1,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                leadingIcon?.invoke()
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 14.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                        letterSpacing = 0.1.sp,
+                    ),
+                    color = contentColor,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

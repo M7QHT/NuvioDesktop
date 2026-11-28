@@ -278,6 +278,7 @@ enum class DebridStreamEncode(val label: String) {
 @Serializable
 enum class DebridStreamLanguage(val code: String, val label: String) {
     EN("en", "English"),
+    AR("ar", "Arabic"),
     HI("hi", "Hindi"),
     IT("it", "Italian"),
     ES("es", "Spanish"),

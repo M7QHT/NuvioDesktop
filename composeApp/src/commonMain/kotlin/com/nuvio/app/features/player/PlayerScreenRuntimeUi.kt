@@ -36,6 +36,7 @@ import com.nuvio.app.core.ui.rememberPosterCardStyleUiState
 import com.nuvio.app.core.ui.appFontFamilyName
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.debrid.DebridSettingsRepository
+import com.nuvio.app.features.debrid.DebridStreamLanguage
 import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.details.MetaVideo
@@ -58,6 +59,8 @@ import com.nuvio.app.features.streams.badgeFillCssColorOrNull
 import com.nuvio.app.features.streams.toBadgeCssColorOrNull
 import com.nuvio.app.features.streams.StreamListSort
 import com.nuvio.app.features.streams.StreamListSortOrder
+import com.nuvio.app.features.streams.StreamTraitDetector
+import com.nuvio.app.features.streams.languageBadgeSvgDataUri
 import com.nuvio.app.features.streams.StreamScore
 import com.nuvio.app.features.streams.StreamScoreContext
 import com.nuvio.app.features.streams.StreamScoreContexts
@@ -2104,15 +2107,35 @@ private fun playerControlSourceItem(
     label = stream.streamLabel,
     subtitle = stream.streamSubtitle.orEmpty(),
     addonName = stream.addonName,
-    badges = stream.badges.map { badge ->
-        PlayerControlStreamBadge(
-            name = badge.name,
-            imageUrl = badge.imageURL,
-            // As CSS for the HUD, and the fill only for a "filled" tag, as StreamBadgeChip does.
-            backgroundColor = badgeFillCssColorOrNull(badge.tagColor, badge.tagStyle).orEmpty(),
-            textColor = badge.textColor.toBadgeCssColorOrNull().orEmpty(),
-            borderColor = badge.borderColor.toBadgeCssColorOrNull().orEmpty(),
-        )
+    badges = buildList {
+        val traits = StreamTraitDetector.detect(stream)
+        val subtitleLangs = traits.subtitleLanguages.filter { it != DebridStreamLanguage.UNKNOWN }.toSet()
+        val allLangs = (subtitleLangs.toList() + traits.languages.filter { it != DebridStreamLanguage.UNKNOWN }).distinct()
+        allLangs.forEach { lang ->
+            val isSub = lang in subtitleLangs
+            val code = if (lang == DebridStreamLanguage.MULTI) "MULTI" else lang.code.uppercase()
+            add(
+                PlayerControlStreamBadge(
+                    name = if (isSub) "SUB $code" else code,
+                    imageUrl = languageBadgeSvgDataUri(lang, isSub),
+                    backgroundColor = "",
+                    textColor = "",
+                    borderColor = "",
+                ),
+            )
+        }
+        stream.badges.forEach { badge ->
+            add(
+                PlayerControlStreamBadge(
+                    name = badge.name,
+                    imageUrl = badge.imageURL,
+                    // As CSS for the HUD, and the fill only for a "filled" tag, as StreamBadgeChip does.
+                    backgroundColor = badgeFillCssColorOrNull(badge.tagColor, badge.tagStyle).orEmpty(),
+                    textColor = badge.textColor.toBadgeCssColorOrNull().orEmpty(),
+                    borderColor = badge.borderColor.toBadgeCssColorOrNull().orEmpty(),
+                ),
+            )
+        }
     },
     isCurrent = isCurrent,
     isEnabled = stream.isSelectableForPlayback(canResolveDebrid),
@@ -2144,6 +2167,7 @@ private fun PlayerScreenRuntime.buildPlayerControlSourceItems(
     val metaId = parentMetaId
     val metaType = contentType ?: parentMetaType
     val useUsenetFormatter = StreamBadgeSettingsRepository.uiState.value.useUsenetFormatterForAll
+    val listSortLanguage = StreamBadgeSettingsRepository.uiState.value.listSortLanguage
     val showUsenetReleaseName = com.nuvio.app.features.usenet.UsenetSettingsRepository.uiState.value.sources.showReleaseNames
     val mediaTitle = title
     return remember(
@@ -2157,6 +2181,7 @@ private fun PlayerScreenRuntime.buildPlayerControlSourceItems(
         metaId,
         metaType,
         sortOrder,
+        listSortLanguage,
         cachedFirst,
         useUsenetFormatter,
         showUsenetReleaseName,
@@ -2184,13 +2209,18 @@ private fun PlayerScreenRuntime.buildPlayerControlSourceItems(
         } else {
             indexedStreams.sortedByDescending { (index, _) -> scores[index]?.total ?: 0 }
         }
+        val effectivePreferredLanguages = if (listSortLanguage != null) {
+            (listOf(listSortLanguage.code) + scoreContext.preferredLanguages).distinct()
+        } else {
+            scoreContext.preferredLanguages
+        }
         // Then the Sort chip's order on top, exactly as the streams screen layers it over scoring.
         val ordered = StreamListSort.sortFlat(
             entries = scoreOrdered,
             order = sortOrder,
             cachedFirst = cachedFirst,
             streamOf = { it.value.second },
-            preferredLanguages = scoreContext.preferredLanguages,
+            preferredLanguages = effectivePreferredLanguages,
         )
         val current = findCurrentPlayerControlStream(
             entries = ordered,

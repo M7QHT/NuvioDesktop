@@ -1,6 +1,7 @@
 package com.nuvio.app.features.streams
 
 import com.nuvio.app.features.addons.httpGetText
+import com.nuvio.app.features.debrid.DebridStreamLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +27,7 @@ data class StreamBadgeSettingsUiState(
     val playerBadgeSource: String = "",
     val badgePlacement: StreamBadgePlacement = StreamBadgePlacement.BOTTOM,
     val listSortOrder: StreamListSortOrder = StreamListSortOrder.DEFAULT,
+    val listSortLanguage: DebridStreamLanguage? = null,
     val listCachedFirst: Boolean = false,
     /**
      * The source picker's list in two columns. A preference rather than a fixed layout: compact
@@ -58,6 +60,7 @@ object StreamBadgeSettingsRepository {
     private var playerBadgeSource = ""
     private var badgePlacement = StreamBadgePlacement.BOTTOM
     private var listSortOrder = StreamListSortOrder.DEFAULT
+    private var listSortLanguage: DebridStreamLanguage? = null
     private var listCachedFirst = false
     private var listTwoColumns = false
 
@@ -80,6 +83,7 @@ object StreamBadgeSettingsRepository {
         playerBadgeSource = ""
         badgePlacement = StreamBadgePlacement.BOTTOM
         listSortOrder = StreamListSortOrder.DEFAULT
+        listSortLanguage = null
         listCachedFirst = false
         listTwoColumns = false
         _uiState.value = StreamBadgeSettingsUiState()
@@ -211,6 +215,16 @@ object StreamBadgeSettingsRepository {
         StreamBadgeSettingsStorage.saveStreamListSortOrder(order.name)
     }
 
+    fun setListSortLanguage(language: DebridStreamLanguage?) {
+        ensureLoaded()
+        if (listSortLanguage == language && listSortOrder == StreamListSortOrder.LANGUAGE) return
+        listSortLanguage = language
+        listSortOrder = StreamListSortOrder.LANGUAGE
+        publish()
+        StreamBadgeSettingsStorage.saveStreamListSortLanguage(language?.code)
+        StreamBadgeSettingsStorage.saveStreamListSortOrder(StreamListSortOrder.LANGUAGE.name)
+    }
+
     fun setListCachedFirst(enabled: Boolean) {
         ensureLoaded()
         if (listCachedFirst == enabled) return
@@ -251,6 +265,8 @@ object StreamBadgeSettingsRepository {
         listSortOrder = StreamBadgeSettingsStorage.loadStreamListSortOrder()
             ?.let { stored -> StreamListSortOrder.entries.firstOrNull { it.name == stored } }
             ?: StreamListSortOrder.DEFAULT
+        listSortLanguage = StreamBadgeSettingsStorage.loadStreamListSortLanguage()
+            ?.let { code -> DebridStreamLanguage.entries.firstOrNull { it.code.equals(code, ignoreCase = true) } }
         listCachedFirst = StreamBadgeSettingsStorage.loadStreamListCachedFirst() ?: false
         listTwoColumns = StreamBadgeSettingsStorage.loadStreamListTwoColumns() ?: false
         if (legacyRules != null) {
@@ -270,6 +286,7 @@ object StreamBadgeSettingsRepository {
             playerBadgeSource = playerBadgeSource,
             badgePlacement = badgePlacement,
             listSortOrder = listSortOrder,
+            listSortLanguage = listSortLanguage,
             listCachedFirst = listCachedFirst,
             listTwoColumns = listTwoColumns,
         )
